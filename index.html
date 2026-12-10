@@ -29,6 +29,28 @@
   #elenco{flex:1;overflow:auto;padding:6px 14px 20px;margin:0;list-style:none}
   #elenco li{padding:8px 0;border-bottom:1px solid #26303f;font-size:15px}
   .ok{color:#81c784}.dup{color:#ffb74d}.err{color:#ef9a9a}
+
+  nav{display:flex;background:#18212e;border-top:1px solid #26303f}
+  nav button{flex:1;padding:14px;font-size:16px;border:0;background:none;color:#9fb0c8}
+  nav button.att{color:#fff;font-weight:bold;border-top:3px solid #ffd54f;padding-top:11px}
+  #bib{display:none;flex-direction:column;flex:1;min-height:0}
+  #bibTop{padding:10px 14px;display:flex;gap:8px}
+  #cerca{flex:1;font-size:17px;padding:10px;border-radius:8px;border:0}
+  #ord{font-size:15px;border-radius:8px;border:0;padding:0 6px}
+  #bibStato{padding:0 14px 6px;font-size:14px;color:#9fb0c8}
+  #lista{flex:1;overflow:auto;padding:0 14px 20px}
+  .libro{padding:10px 12px;margin:6px 0;background:#18212e;border-radius:10px}
+  .libro b{display:block;font-size:16px}
+  .libro span{font-size:14px;color:#9fb0c8}
+  .chip{display:inline-block;margin:6px 6px 0 0;padding:2px 8px;border-radius:10px;background:#26364d;font-size:12px;color:#dfe8f5}
+  #altri{display:block;width:100%;margin:10px 0;padding:12px;font-size:16px;border:0;border-radius:8px;background:#455a7a;color:#fff}
+  #det{display:none;position:fixed;inset:0;background:#10161f;overflow:auto;padding:14px;z-index:5}
+  #det label{display:block;margin-top:10px;font-size:13px;color:#9fb0c8}
+  #det input,#det select{width:100%;font-size:17px;padding:10px;border-radius:8px;border:0;margin-top:3px;background:#fff;color:#000}
+  #det input:disabled,#det select:disabled{background:#26303f;color:#eee;opacity:1}
+  #detBtn{display:flex;gap:8px;margin:16px 0 30px;flex-wrap:wrap}
+  #detBtn button{flex:1;min-width:30%;font-size:16px;padding:13px;border:0;border-radius:8px;background:#455a7a;color:#fff}
+  #detBtn .verde{background:#2e7d32}#detBtn .rosso{background:#b71c1c}
   #imp{display:none;padding:20px}
   #imp input{width:100%;font-size:18px;padding:10px;margin:8px 0 14px;border-radius:8px;border:0}
   #imp button{font-size:17px;padding:12px 18px;border:0;border-radius:8px;background:#2e7d32;color:#fff}
@@ -55,6 +77,23 @@
   <ul id="elenco"></ul>
 </div>
 
+
+<div id="bib">
+  <div id="bibTop"><input id="cerca" type="search" placeholder="Cerca titolo, autore, posizione..." autocomplete="off">
+    <select id="ord"><option value="recenti">Ultimi</option><option value="az">A-Z</option></select></div>
+  <div id="bibStato"></div>
+  <div id="lista"></div>
+</div>
+
+<div id="det">
+  <h2 id="detTit" style="margin:0 0 4px">Libro</h2>
+  <div id="detCampi"></div>
+  <div id="detMsg" style="margin-top:10px;font-size:15px;min-height:22px"></div>
+  <div id="detBtn"></div>
+</div>
+
+<nav id="nav"><button id="nScan" class="att">📷 Scansiona</button><button id="nBib">📖 Biblioteca</button></nav>
+
 <script>
 // Indirizzo dello script Google (endpoint). Il codice di accesso si inserisce una sola volta nell'app.
 var API = 'https://script.google.com/macros/s/AKfycbxVWcufdBcEzvyL3PCQAb0j0gZlJrXG8F_7Fytad3PaiJ-oENwQ0fWbF4cbEYvTSIVPIg/exec';
@@ -62,7 +101,7 @@ var API = 'https://script.google.com/macros/s/AKfycbxVWcufdBcEzvyL3PCQAb0j0gZlJr
 var $ = function(id){return document.getElementById(id);};
 var video = $('v'), stato = $('stato'), elenco = $('elenco'), pannello = $('pannello');
 var token = localStorage.getItem('tok') || '';
-var inPausa = false, occupato = false, ultimo = '', conta = 0, rilevatore = null, worker = null;
+var cicloAttivo = false, inPausa = false, occupato = false, ultimo = '', conta = 0, rilevatore = null, worker = null;
 
 // Il codice può arrivare nel link dopo il cancelletto (#t=...): lo salvo e lo tolgo dall'indirizzo.
 (function(){
@@ -83,13 +122,27 @@ function chiama(dati){
 }
 
 // ---------- Impostazioni ----------
-$('bImp').onclick = function(){ $('imp').style.display = 'block'; $('main').style.display = 'none'; $('tok').value = token; };
+$('bImp').onclick = function(){ $('imp').style.display = 'block'; $('main').style.display = 'none'; $('bib').style.display = 'none'; $('nav').style.display = 'none'; spegni(); $('tok').value = token; };
 $('salva').onclick = function(){
   token = $('tok').value.trim(); localStorage.setItem('tok', token);
-  $('imp').style.display = 'none'; $('main').style.display = 'flex'; avvia();
+  $('imp').style.display = 'none'; vista('scan');
 };
 
 // ---------- Fotocamera ----------
+function spegni(){
+  var s = video.srcObject;
+  if (s) { s.getTracks().forEach(function(t){ t.stop(); }); video.srcObject = null; }
+}
+function vista(n){
+  $('nav').style.display = 'flex';
+  $('nScan').className = n === 'scan' ? 'att' : ''; $('nBib').className = n === 'bib' ? 'att' : '';
+  $('main').style.display = n === 'scan' ? 'flex' : 'none';
+  $('bib').style.display = n === 'bib' ? 'flex' : 'none';
+  if (n === 'scan') avvia(); else { spegni(); apriBib(); }
+}
+$('nScan').onclick = function(){ vista('scan'); };
+$('nBib').onclick = function(){ vista('bib'); };
+
 function avvia(){
   if (!token) { $('bImp').click(); return; }
   if (video.srcObject) return;
@@ -101,7 +154,7 @@ function avvia(){
       var t = s.getVideoTracks()[0], c = t.getCapabilities ? t.getCapabilities() : {};
       if (c.focusMode && c.focusMode.indexOf('continuous') >= 0) t.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(function(){});
       msg('Inquadra il codice a barre sul retro del libro.');
-      ciclo();
+      if (!cicloAttivo) { cicloAttivo = true; ciclo(); }
     })
     .catch(function(e){ msg('Fotocamera non disponibile: ' + e.name + '. Consenti l\'accesso alla fotocamera nelle impostazioni del sito.'); });
 }
@@ -214,8 +267,104 @@ function aggiungiT(x){
   }).catch(function(e){ msg('Errore: ' + e.message); });
 }
 
+
+// ---------- Biblioteca (elenco, ricerca, modifica, elimina) ----------
+var dati = [], mostra = 60, aperta = null;
+var CAMPI = ['ISBN / codice', 'Titolo', 'Autore', 'Editore', 'Anno', 'Pagine', 'Stato', 'Posizione', 'Prestato a', 'Note'];
+var STATI = ['', 'Da leggere', 'In lettura', 'Letto', 'Prestato'];
+function norm(s){ return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+
+function apriBib(){
+  if (dati.length) disegna();
+  caricaBib();
+}
+function caricaBib(){
+  if (!dati.length) $('bibStato').textContent = 'Carico la biblioteca...';
+  chiama({a:'lista'}).then(function(r){ dati = r.righe; disegna(); })
+    .catch(function(e){ $('bibStato').textContent = 'Errore: ' + e.message; });
+}
+function disegna(){
+  var termini = norm($('cerca').value).split(' ').filter(function(x){ return x; });
+  var ris = dati.filter(function(r){
+    var t = norm(r.slice(1).join(' '));
+    return termini.every(function(x){ return t.indexOf(x) >= 0; });
+  });
+  if ($('ord').value === 'az') ris = ris.slice().sort(function(a, b){ return String(a[2]).localeCompare(String(b[2]), 'it'); });
+  else ris = ris.slice().reverse();
+  $('bibStato').textContent = ris.length + (ris.length === 1 ? ' libro' : ' libri') + (termini.length ? ' trovati' : ' in biblioteca');
+  var L = $('lista'); L.innerHTML = '';
+  ris.slice(0, mostra).forEach(function(r){
+    var d = document.createElement('div'); d.className = 'libro';
+    var b = document.createElement('b'); b.textContent = r[2] || '(senza titolo)'; d.appendChild(b);
+    var sub = [r[3], r[4], r[5]].filter(function(x){ return x; }).join(' · ');
+    if (sub) { var s = document.createElement('span'); s.textContent = sub; d.appendChild(s); }
+    var box = document.createElement('div');
+    [r[7], r[8], r[9] ? 'a ' + r[9] : ''].forEach(function(x){
+      if (x) { var c = document.createElement('span'); c.className = 'chip'; c.textContent = x; box.appendChild(c); }
+    });
+    d.appendChild(box);
+    d.onclick = function(){ dettaglio(r); };
+    L.appendChild(d);
+  });
+  if (ris.length > mostra) {
+    var m = document.createElement('button'); m.id = 'altri'; m.textContent = 'Mostra altri (' + (ris.length - mostra) + ')';
+    m.onclick = function(){ mostra += 60; disegna(); }; L.appendChild(m);
+  }
+}
+$('cerca').oninput = function(){ mostra = 60; disegna(); };
+$('ord').onchange = function(){ mostra = 60; disegna(); };
+
+function btn(testo, classe, fn){
+  var b = document.createElement('button'); b.textContent = testo; if (classe) b.className = classe; b.onclick = fn; return b;
+}
+function dettaglio(r){
+  aperta = r; $('detMsg').textContent = ''; $('detTit').textContent = r[2] || '(senza titolo)';
+  var C = $('detCampi'); C.innerHTML = '';
+  for (var i = 0; i < 10; i++) {
+    var l = document.createElement('label'); l.textContent = CAMPI[i]; C.appendChild(l);
+    var e;
+    if (i === 6) {
+      e = document.createElement('select');
+      STATI.forEach(function(s){ var o = document.createElement('option'); o.value = s; o.textContent = s || '-'; e.appendChild(o); });
+      if (STATI.indexOf(r[7]) < 0) { var o2 = document.createElement('option'); o2.value = r[7]; o2.textContent = r[7]; e.appendChild(o2); }
+      e.value = r[7];
+    } else { e = document.createElement('input'); e.value = r[i + 1]; }
+    e.disabled = true; e.id = 'c' + i; C.appendChild(e);
+  }
+  modoLettura(); $('det').style.display = 'block'; $('det').scrollTop = 0;
+}
+function campi(abilita){ for (var i = 0; i < 10; i++) $('c' + i).disabled = !abilita; }
+function modoLettura(){
+  campi(false); var B = $('detBtn'); B.innerHTML = '';
+  B.appendChild(btn('Modifica', '', function(){ modoModifica(); }));
+  B.appendChild(btn('Chiudi', '', function(){ $('det').style.display = 'none'; aperta = null; }));
+}
+function modoModifica(){
+  campi(true); var B = $('detBtn'); B.innerHTML = '';
+  B.appendChild(btn('Salva', 'verde', salva));
+  B.appendChild(btn('Annulla', '', function(){ dettaglio(aperta); }));
+  B.appendChild(btn('Elimina', 'rosso', elimina));
+}
+function salva(){
+  var v = []; for (var i = 0; i < 10; i++) v.push($('c' + i).value.trim());
+  $('detMsg').textContent = 'Salvo...';
+  chiama({a:'modifica', riga:aperta[0], prima:[aperta[1], aperta[2]], valori:v}).then(function(){
+    var nuova = [aperta[0]].concat(v);
+    dati = dati.map(function(r){ return r[0] === aperta[0] ? nuova : r; });
+    disegna(); aperta = nuova; dettaglio(nuova); $('detMsg').textContent = 'Salvato.';
+  }).catch(function(e){ $('detMsg').textContent = 'Errore: ' + e.message; });
+}
+function elimina(){
+  var nome = aperta[2] || aperta[1] || 'questa riga';
+  if (!confirm('Eliminare definitivamente "' + nome + '" dal foglio? L\'operazione non si può annullare dall\'app.')) return;
+  $('detMsg').textContent = 'Elimino...';
+  chiama({a:'elimina', riga:aperta[0], prima:[aperta[1], aperta[2]]}).then(function(){
+    $('det').style.display = 'none'; aperta = null; dati = []; $('bibStato').textContent = 'Riga eliminata. Aggiorno...'; caricaBib();
+  }).catch(function(e){ $('detMsg').textContent = 'Errore: ' + e.message; });
+}
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
-avvia();
+vista('scan');
 </script>
 </body>
 </html>
